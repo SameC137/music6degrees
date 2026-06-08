@@ -1,32 +1,34 @@
-
-// import { findArtistPath } from "@/app/lib/bfs";
-import { findArtistPath, findArtistPathAllEdgesBatched, findArtistPathBidirectional, findArtistPathOptimized } from "@/app/lib/bf";
-import prisma from "@/app/lib/prisma";
+import { findArtistPathBidirectional } from "@/lib/bf";
 import { NextRequest, NextResponse } from "next/server";
+import { RateLimiter } from 'limiter';
 
+
+const limiter = new RateLimiter({ tokensPerInterval: 50, interval: 'minute' });
 
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  
+
   const start = searchParams.get('start');
   const end = searchParams.get('end');
-    console.log("Searh called")
 
-    if(!start || !end){
-      return NextResponse.json(
-        { error: 'Missing required parameters: start, end' },
-        { status: 400 }
-      );
-    }
-    
-  try{
-  // const responseData = await findArtistPath(parseInt(start),parseInt(end),6)
+  const remainingRequests = await limiter.removeTokens(1);
+  if (remainingRequests < 0) {
+    return new Response('Too Many Requests', { status: 429 });
+  }
 
-  const responseData = await findArtistPathBidirectional(parseInt(start),parseInt(end),6)
-  
+  console.log("Searh called")
 
-  // const responseData = await findArtistPathOptimized(parseInt(start),parseInt(end),5)
+  if (!start || !end) {
+    return NextResponse.json(
+      { error: 'Missing required parameters: start, end' },
+      { status: 400 }
+    );
+  }
+
+  try {
+
+    const responseData = await findArtistPathBidirectional(parseInt(start), parseInt(end), 6)
 
 
     return NextResponse.json(responseData);

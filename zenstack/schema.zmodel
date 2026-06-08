@@ -1,0 +1,212 @@
+
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model artist {
+  id               Int                      @id @default(autoincrement())
+  gid              String                   @db.Uuid
+  name             String                   @db.VarChar
+  sort_name        String                   @db.VarChar
+  begin_date_year  Int?                     @db.SmallInt
+  begin_date_month Int?                     @db.SmallInt
+  begin_date_day   Int?                     @db.SmallInt
+  end_date_year    Int?                     @db.SmallInt
+  end_date_month   Int?                     @db.SmallInt
+  end_date_day     Int?                     @db.SmallInt
+  type             Int?
+  area             Int?
+  gender           Int?
+  comment          String                   @default("") @db.VarChar(255)
+  edits_pending    Int                      @default(0)
+  last_updated     DateTime?                @default(now()) @db.Timestamptz(6)
+  ended            Boolean                  @default(false)
+  begin_area       Int?
+  end_area         Int?
+  search_vector    Unsupported("tsvector")? @default(dbgenerated("(setweight(to_tsvector('english'::regconfig, (COALESCE(name, ''::character varying))::text), 'A'::\"char\") || setweight(to_tsvector('english'::regconfig, (COALESCE(sort_name, ''::character varying))::text), 'B'::\"char\"))"))
+  artist_type      artist_type?             @relation(fields: [type], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  artist_tags      artist_tag[]             @relation("artist_tag_artistTotartist")
+
+  @@index([gid], map: "idx_artist_gid")
+  @@index([id], map: "idx_artist_id")
+  @@index([name(ops: raw("gin_trgm_ops"))], map: "artist_name_trgm_idx", type: Gin)
+  @@index([search_vector], map: "artist_search_idx", type: Gin)
+  @@index([sort_name(ops: raw("gin_trgm_ops"))], map: "artist_sort_name_trgm_idx", type: Gin)
+}
+
+
+model artist_credit {
+  id                                                                 Int                  @id
+  name                                                               String
+  artist_count                                                       Int
+  ref_count                                                          Int
+  created                                                            DateTime             @db.Timestamp(6)
+  edits_pending                                                      Int
+  gid                                                                String                @db.Uuid
+  artist_credit_name_artist_credit_name_artist_creditToartist_credit artist_credit_name[] @relation("artist_credit_name_artist_creditToartist_credit")
+  recordings                                                         recording[]          @relation("recording_artist_creditToartist_credit")
+  releases                                                           release[]            @relation("release_artist_creditToartist_credit") 
+  @@index([id], map: "idx_artist_credit_id")
+}
+
+model artist_credit_name {
+  artist_credit                                                 Int
+  position                                                      Int
+  artist                                                        Int
+  name                                                          String
+  join_phrase                                                   String
+  id                                                            Int           @default(autoincrement())
+  artist_credit_artist_credit_name_artist_creditToartist_credit artist_credit @relation("artist_credit_name_artist_creditToartist_credit", fields: [artist_credit], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+
+  @@id([artist_credit, artist])
+  @@index([artist], map: "idx_artist_credit_name_artist")
+  @@index([artist_credit], map: "idx_artist_credit_name_credit")
+}
+
+model l_artist_artist {
+  id             Int       @id @default(autoincrement())
+  link           Int
+  entity0        Int
+  entity1        Int
+  edits_pending  Int       @default(0)
+  last_updated   DateTime? @default(now()) @db.Timestamptz(6)
+  link_order     Int       @default(0)
+  entity0_credit String    @default("")
+  entity1_credit String    @default("")
+
+  @@index([entity0], map: "idx_l_artist_artist_entity0")
+  @@index([entity1], map: "idx_l_artist_artist_entity1")
+}
+
+model recording {
+  id                             Int           @id @default(autoincrement())
+  gid                            String        @db.Uuid
+  name                           String
+  artist_credit                  Int
+  length                         Int?
+  comment                        String        @default("") @db.VarChar(255)
+  edits_pending                  Int           @default(0)
+  last_updated                   DateTime?     @default(now()) @db.Timestamptz(6)
+  video                          Boolean       @default(false)
+  isrcs isrc[]        @relation("isrc_recordingTorecording")
+  credit_details                 artist_credit @relation("recording_artist_creditToartist_credit", fields: [artist_credit], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([artist_credit], map: "idx_recording_artist_credit")
+}
+
+
+model release {
+  id            Int       @id @default(autoincrement())
+  gid           String    @db.Uuid
+  name          String    @db.VarChar
+  artist_credit Int
+  release_group Int
+  status        Int?
+  packaging     Int?
+  language      Int?
+  script        Int?
+  barcode       String?   @db.VarChar(255)
+  comment       String?   @db.VarChar(255)
+  edits_pending Int       @default(0)
+  quality       Int       @default(-1) @db.SmallInt
+  last_updated  DateTime? @default(now()) @db.Timestamptz(6)
+  credit_details artist_credit @relation("release_artist_creditToartist_credit", fields: [artist_credit], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([artist_credit], map: "idx_release_artist_credit")
+}
+
+model artist_edge {
+  id              Int @id @default(autoincrement())
+  source_artist   Int
+  target_artist   Int
+  relationship_id Int?
+  recording_id    Int?
+  release_id      Int?
+  connection_type String
+  weight          Int    @default(1)
+
+  @@index([source_artist], map: "idx_artist_edge_source")
+  @@index([target_artist], map: "idx_artist_edge_target")
+  @@index([connection_type], map: "idx_artist_edge_type")
+}
+
+model artist_tag {
+  artist                            Int
+  tag                               Int
+  count                             Int
+  last_updated                      DateTime? @default(now()) @db.Timestamptz(6)
+  artist_artist_tag_artistsToartist artist    @relation("artist_tag_artistTotartist", fields: [artist], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tag_ref                           tag       @relation("artist_tag_tagTotag", fields: [tag], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([artist, tag], map: "pk_artist_tag")
+  @@index([tag], map: "idx_artist_tag__tag")
+  @@index([artist], map: "idx_artist_tag_artist")
+}
+
+model artist_type {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(255)
+  parent      Int?
+  child_order Int      @default(0)
+  description String?
+  gid         String   @db.Uuid
+  artists     artist[]
+}
+
+model link {
+  id               Int       @id @default(autoincrement())
+  link_type        Int
+  begin_date_year  Int?      @db.SmallInt
+  begin_date_month Int?      @db.SmallInt
+  begin_date_day   Int?      @db.SmallInt
+  end_date_year    Int?      @db.SmallInt
+  end_date_month   Int?      @db.SmallInt
+  end_date_day     Int?      @db.SmallInt
+  attribute_count  Int       @default(0)
+  created          DateTime? @default(now()) @db.Timestamptz(6)
+  ended            Boolean   @default(false)
+  type_info        link_type @relation(fields: [link_type], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([link_type], map: "idx_link_link_type")
+}
+
+model link_type {
+  id                  Int       @id @default(autoincrement())
+  parent              Int?
+  child_order         Int       @default(0)
+  gid                 String    @db.Uuid
+  entity_type0        String    @db.VarChar(50)
+  entity_type1        String    @db.VarChar(50)
+  name                String    @db.VarChar(255)
+  description         String?
+  link_phrase         String    @db.VarChar(255)
+  reverse_link_phrase String    @db.VarChar(255)
+  long_link_phrase    String    @db.VarChar(255)
+  last_updated        DateTime? @default(now()) @db.Timestamptz(6)
+  is_deprecated       Boolean   @default(false)
+  has_dates           Boolean   @default(true)
+  entity0_cardinality Int       @default(0) @db.SmallInt
+  entity1_cardinality Int       @default(0) @db.SmallInt
+  links               link[]
+}
+
+model tag {
+  id                             Int          @id @default(autoincrement())
+  name                           String       @db.VarChar(255)
+  ref_count                      Int          @default(0)
+  artist_tag_artist_tag_tagTotag artist_tag[] @relation("artist_tag_tagTotag")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model isrc {
+  id                                  Int       @id @default(autoincrement())
+  recording                           Int
+  isrc                                String    @db.Char(12)
+  source                              Int?      @db.SmallInt
+  edits_pending                       Int       @default(0)
+  created                             DateTime? @default(now()) @db.Timestamptz(6)
+  recording_isrc_recordingTorecording recording @relation("isrc_recordingTorecording", fields: [recording], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
